@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Store } from "../lib/store.js";
-import { buildMessages, lineage } from "../lib/context.js";
+import { buildMessages, bringBackMessages, lineage } from "../lib/context.js";
 
 function chat(store, pairs, parent = {}) {
   const t = store.createThread(parent);
@@ -86,4 +86,14 @@ test("a side thread needs a real anchor", () => {
   const s = new Store(null);
   const main = chat(s, [["q1", "a1"]]);
   assert.throws(() => s.createThread({ parentId: main.id, anchorMessageId: "msg_nope" }));
+});
+
+test("bring-back asks for a summary as the last user turn", () => {
+  const s = new Store(null);
+  const main = chat(s, [["q1", "a1"]]);
+  const side = chat(s, [["s1", "sa1"]], { parentId: main.id, anchorMessageId: main.messages[1].id });
+  const msgs = bringBackMessages(s, side.id);
+  assert.equal(msgs.at(-1).role, "user");
+  assert.match(texts(msgs.at(-1)), /bring what we figured out back/);
+  assert.equal(msgs.length, 5);
 });

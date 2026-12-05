@@ -99,3 +99,17 @@ export function buildMessages(store, threadId) {
   while (turns.length && turns[0].role !== "user") turns.shift();
   return turns;
 }
+
+export const BRING_BACK_PROMPT = `I'm done with this side thread and want to bring what we figured out back to the conversation it branched from.
+
+Write a short note for that: the conclusions or answers from this side thread only, in 1 to 5 bullet points or a couple of sentences. Write it as plain facts, with no preamble and no mention of "this side thread".`;
+
+// Transcript for summarizing a side thread: its full context plus the ask.
+export function bringBackMessages(store, threadId) {
+  const turns = buildMessages(store, threadId);
+  const ask = { type: "text", text: BRING_BACK_PROMPT };
+  const last = turns[turns.length - 1];
+  if (last?.role === "user") last.content.push(ask);
+  else turns.push({ role: "user", content: [ask] });
+  return turns;
+}
