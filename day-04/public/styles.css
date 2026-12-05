@@ -118,6 +118,8 @@ button { font: inherit; cursor: pointer; }
 .msg.user .body {
   background: #f1f3f6; border-radius: var(--radius); padding: 10px 14px; white-space: pre-wrap; display: inline-block; max-width: 100%;
 }
+.note-from { border: 0; background: none; padding: 0; font: inherit; color: var(--muted); text-transform: inherit; letter-spacing: inherit; }
+.note-from:hover { color: var(--ink); text-decoration: underline; }
 .msg.note .body { border: 1px dashed var(--line); border-radius: var(--radius); padding: 10px 14px; background: #fbfcfd; font-size: 14px; }
 .msg.anchored::before {  /* marks the message the open side thread hangs off */
   content: ""; position: absolute; left: -16px; top: 2px; bottom: 2px; width: 3px; border-radius: 3px; background: var(--c);

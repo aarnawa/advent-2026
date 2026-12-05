@@ -250,6 +250,7 @@ function renderWelcome(lane) {
 function laneActions(lane, { thread, draft }) {
   const out = [];
   if (lane.which === "side") {
+    if (thread) out.push(bringBackButton(thread));
     if (thread) out.push(h("button", { class: "ghost", title: "Show this thread in the main lane", onclick: () => openMain(thread.id) }, "Expand"));
     out.push(h("button", { class: "ghost icon", title: "Close (Esc)", "aria-label": "Close side thread", onclick: closeSide }, "✕"));
   } else if (thread) {
@@ -259,6 +260,35 @@ function laneActions(lane, { thread, draft }) {
     out.push(deleteButton(thread));
   }
   return out;
+}
+
+// Summarize the side thread into a note at the end of its parent.
+function bringBackButton(thread) {
+  const hasAnswer = thread.messages.some((m) => m.role === "assistant");
+  const label = thread.broughtBackAt ? "Bring back again" : "Bring back";
+  const btn = h("button", {
+    class: "ghost",
+    disabled: !hasAnswer || state.streams.has(thread.id),
+    title: `Summarize this thread into a note in “${summaryOf(thread.parentId)?.title ?? "the parent"}”`,
+  }, `↩ ${label}`);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    btn.textContent = "Summarizing…";
+    try {
+      const { parentId } = await api(`/threads/${thread.id}/bring-back`, { method: "POST" });
+      await refreshList();
+      await load(thread.id);
+      await load(parentId);
+      if (state.mainId !== parentId) state.mainId = parentId;
+      render();
+      scrollToEnd(lanes.main);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = `↩ ${label}`;
+      alertIn(lanes.side, err.message);
+    }
+  });
+  return btn;
 }
 
 function deleteButton(thread) {
@@ -284,7 +314,9 @@ function deleteButton(thread) {
 }
 
 function messageEl(m, thread, forks, isDraftAnchor = false) {
-  const who = m.kind === "note" ? `note from “${m.fromTitle}”` : m.role === "user" ? "you" : "claude";
+  const who = m.kind === "note"
+    ? h("button", { class: "note-from", title: "Open the side thread this came from", onclick: () => summaryOf(m.fromThreadId) && openSide(m.fromThreadId) }, `↩ brought back from “${m.fromTitle}”`)
+    : m.role === "user" ? "you" : "claude";
   const canBranch = thread && !m.pending && m.kind !== "note";
   const openId = state.side?.id;
   const openFork = forks.find((f) => f.id === openId);
