@@ -1,1 +1,46 @@
-<!doctype html><p>UI coming next.</p>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Threadline</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 4v24M6 14c0-4 4-4 8-4h12' stroke='%232f5bea' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <header class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 4v24M6 14c0-4 4-4 8-4h12" /></svg>
+      <span>Threadline</span>
+    </header>
+    <button id="new-chat" class="new-chat">New chat</button>
+    <nav id="tree" class="tree" aria-label="Chats and threads"></nav>
+    <footer class="model" id="model"></footer>
+  </aside>
+
+  <main class="lanes">
+    <section class="lane main-lane" id="main-lane" aria-label="Main thread"></section>
+    <section class="lane side-lane" id="side-lane" aria-label="Side thread" hidden></section>
+  </main>
+
+  <template id="lane-template">
+    <header class="lane-head">
+      <div class="crumbs"></div>
+      <div class="lane-actions"></div>
+    </header>
+    <div class="scroll">
+      <div class="anchor" hidden></div>
+      <ol class="messages"></ol>
+      <div class="empty" hidden></div>
+    </div>
+    <form class="composer">
+      <textarea rows="1" placeholder="Message" aria-label="Message"></textarea>
+      <button type="submit" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+  </template>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
