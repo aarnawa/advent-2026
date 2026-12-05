@@ -115,6 +115,11 @@ const routes = [
   ["PATCH", /^\/api\/threads\/([\w]+)$/, async (req, res, t) => send(res, 200, summary(store.rename(t.id, (await readJson(req)).title)))],
   ["DELETE", /^\/api\/threads\/([\w]+)$/, (req, res, t) => send(res, 200, { deleted: store.deleteThread(t.id) })],
   ["POST", /^\/api\/threads\/([\w]+)\/messages$/, chat],
+  ["POST", /^\/api\/threads\/([\w]+)\/branch$/, async (req, res, t) => {
+    const { anchorMessageId } = await readJson(req);
+    const side = store.createThread({ title: "Side thread", parentId: t.id, anchorMessageId });
+    send(res, 201, threadView(side));
+  }],
 ];
 
 const server = http.createServer(async (req, res) => {
