@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { Store } from "./lib/store.js";
-import { buildMessages } from "./lib/context.js";
+import { buildMessages, bringBackMessages } from "./lib/context.js";
 import { streamReply, complete, MODEL } from "./lib/claude.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -107,6 +107,31 @@ async function chat(req, res, thread) {
   res.end();
 }
 
+// POST /api/threads/:id/bring-back: summarize a side thread into a note
+// at the end of its parent, so the main thread learns what you found.
+async function bringBack(req, res, thread) {
+  if (!thread.parentId) return send(res, 400, { error: "Only a side thread can be brought back" });
+  if (!thread.messages.some((m) => m.role === "assistant")) {
+    return send(res, 400, { error: "Ask something in this side thread first" });
+  }
+  let summary;
+  try {
+    summary = await complete(bringBackMessages(store, thread.id));
+  } catch (err) {
+    console.error(err);
+    return send(res, 502, { error: errorText(err) });
+  }
+  const note = store.addMessage(thread.parentId, {
+    role: "user",
+    kind: "note",
+    content: summary,
+    meta: { fromThreadId: thread.id, fromTitle: thread.title },
+  });
+  thread.broughtBackAt = note.createdAt;
+  store.save();
+  send(res, 201, { note, parentId: thread.parentId });
+}
+
 const routes = [
   ["GET", /^\/api\/config$/, (req, res) => send(res, 200, { model: process.env.MOCK === "1" ? "mock" : MODEL })],
   ["GET", /^\/api\/threads$/, (req, res) => send(res, 200, store.all().map(summary))],
@@ -115,6 +140,7 @@ const routes = [
   ["PATCH", /^\/api\/threads\/([\w]+)$/, async (req, res, t) => send(res, 200, summary(store.rename(t.id, (await readJson(req)).title)))],
   ["DELETE", /^\/api\/threads\/([\w]+)$/, (req, res, t) => send(res, 200, { deleted: store.deleteThread(t.id) })],
   ["POST", /^\/api\/threads\/([\w]+)\/messages$/, chat],
+  ["POST", /^\/api\/threads\/([\w]+)\/bring-back$/, bringBack],
   ["POST", /^\/api\/threads\/([\w]+)\/branch$/, async (req, res, t) => {
     const { anchorMessageId } = await readJson(req);
     const side = store.createThread({ title: "Side thread", parentId: t.id, anchorMessageId });
