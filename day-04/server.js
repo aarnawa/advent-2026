@@ -11,11 +11,14 @@ import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { Store } from "./lib/store.js";
 import { buildMessages, bringBackMessages } from "./lib/context.js";
-import { streamReply, complete, MODEL } from "./lib/claude.js";
+import { streamReply, complete, MODEL, useApiKey, checkApiKey } from "./lib/claude.js";
+import { Settings, cleanKey } from "./lib/settings.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 4004;
 const store = new Store(process.env.DATA_FILE || path.join(here, "data", "threads.json"));
+const settings = new Settings(process.env.SETTINGS_FILE || path.join(here, "data", "settings.json"));
+useApiKey(settings.apiKey());
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 
@@ -59,11 +62,11 @@ function serveStatic(req, res) {
 }
 
 function errorText(err) {
-  if (err instanceof Anthropic.AuthenticationError) return "Claude rejected the credentials. Run `ant auth login` or set ANTHROPIC_API_KEY, then restart.";
+  if (err instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Open Settings (bottom of the sidebar) and paste a valid key.";
   if (err instanceof Anthropic.RateLimitError) return "Rate limited by the Claude API. Wait a moment and try again.";
   if (err instanceof Anthropic.APIError) return `Claude API error ${err.status ?? ""}: ${err.message}`;
   if (err?.message?.includes("credentials") || err?.message?.includes("apiKey")) {
-    return "No Claude credentials found. Run `ant auth login` or set ANTHROPIC_API_KEY (or try `npm run mock`).";
+    return "No API key yet. Open Settings (bottom of the sidebar) and paste your Anthropic API key, or try `npm run mock`.";
   }
   return err?.message ?? String(err);
 }
@@ -132,7 +135,49 @@ async function bringBack(req, res, thread) {
   send(res, 201, { note, parentId: thread.parentId });
 }
 
+// The settings endpoints only answer the machine Threadline runs on, so
+// nobody else on your network can swap in their key or remove yours.
+function isLocal(req) {
+  const a = req.socket.remoteAddress ?? "";
+  return a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+}
+
+function settingsView() {
+  return { ...settings.status(), mock: process.env.MOCK === "1" };
+}
+
+// PUT /api/settings  { apiKey }: check the key with Claude, then save it.
+async function saveSettings(req, res) {
+  let key;
+  try {
+    key = cleanKey((await readJson(req)).apiKey);
+  } catch (err) {
+    return send(res, 400, { error: err.message });
+  }
+  let warning = null;
+  try {
+    await checkApiKey(key);
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+      return send(res, 400, { error: "Claude rejected that key. Check it and paste it again." });
+    }
+    // Offline or the API is having a moment: keep the key, but say so.
+    warning = "Saved, but the key couldn't be checked right now.";
+  }
+  settings.setApiKey(key);
+  useApiKey(settings.apiKey());
+  console.log("API key updated from the app."); // never log the key itself
+  send(res, 200, { ...settingsView(), warning });
+}
+
 const routes = [
+  ["GET", /^\/api\/settings$/, (req, res) => send(res, 200, settingsView())],
+  ["PUT", /^\/api\/settings$/, saveSettings],
+  ["DELETE", /^\/api\/settings$/, (req, res) => {
+    settings.clearApiKey();
+    useApiKey(settings.apiKey());
+    send(res, 200, settingsView());
+  }],
   ["GET", /^\/api\/config$/, (req, res) => send(res, 200, { model: process.env.MOCK === "1" ? "mock" : MODEL })],
   ["GET", /^\/api\/threads$/, (req, res) => send(res, 200, store.all().map(summary))],
   ["POST", /^\/api\/threads$/, async (req, res) => send(res, 201, threadView(store.createThread())) ],
@@ -155,6 +200,9 @@ const server = http.createServer(async (req, res) => {
     for (const [method, pattern, handler] of routes) {
       const m = url.pathname.match(pattern);
       if (!m || req.method !== method) continue;
+      if (url.pathname === "/api/settings" && req.method !== "GET" && !isLocal(req)) {
+        return send(res, 403, { error: "Settings can only be changed on the machine running Threadline." });
+      }
       let thread;
       if (m[1]) {
         thread = store.get(m[1]);
@@ -173,4 +221,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   const mode = process.env.MOCK === "1" ? "mock replies" : MODEL;
   console.log(`Threadline on http://localhost:${PORT}  (${mode})`);
+  if (process.env.MOCK !== "1") {
+    const where = { app: "saved in the app", env: "from ANTHROPIC_API_KEY", none: "not set, open Settings in the app" };
+    console.log(`API key: ${where[settings.status().source]}`);
+  }
 });
