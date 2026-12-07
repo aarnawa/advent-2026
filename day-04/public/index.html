@@ -15,8 +15,30 @@
     </header>
     <button id="new-chat" class="new-chat">New chat</button>
     <nav id="tree" class="tree" aria-label="Chats and threads"></nav>
-    <footer class="model" id="model"></footer>
+    <footer class="foot">
+      <span class="model" id="model"></span>
+      <button id="open-settings" class="settings-btn" type="button">
+        <span class="key-dot" id="key-dot"></span><span id="key-label">Settings</span>
+      </button>
+    </footer>
   </aside>
+
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <form method="dialog" id="settings-form">
+      <header>
+        <h2 id="settings-title">Settings</h2>
+        <button value="cancel" class="ghost icon" aria-label="Close" formnovalidate>✕</button>
+      </header>
+      <label for="api-key">Anthropic API key</label>
+      <p class="hint">Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. It is checked with Claude, then saved on this computer in <code>day-04/data/settings.json</code>, which git ignores. The browser never gets it back.</p>
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+      <p class="key-status" id="key-status"></p>
+      <footer>
+        <button type="button" id="remove-key" class="ghost danger">Remove saved key</button>
+        <button type="submit" id="save-key" class="primary" value="save">Save key</button>
+      </footer>
+    </form>
+  </dialog>
 
   <main class="lanes">
     <section class="lane main-lane" id="main-lane" aria-label="Main thread"></section>
