@@ -7,8 +7,26 @@ export const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
 const EFFORT = process.env.CLAUDE_EFFORT || "medium";
 const MOCK = process.env.MOCK === "1";
 
+// The API key comes from the app's settings (or the environment). When it
+// changes, the next request builds a fresh client with the new key. With no
+// key at all, the SDK falls back to its own credential lookup (`ant auth login`).
+let apiKey = null;
 let client;
-const getClient = () => (client ??= new Anthropic());
+
+export function useApiKey(key) {
+  if (key === apiKey && client) return;
+  apiKey = key || null;
+  client = null;
+}
+
+const getClient = () => (client ??= new Anthropic(apiKey ? { apiKey } : {}));
+
+// Cheapest authenticated call there is: list one model. Throws the SDK's
+// AuthenticationError for a bad key.
+export async function checkApiKey(key) {
+  if (MOCK) return;
+  await new Anthropic({ apiKey: key, maxRetries: 0, timeout: 15000 }).models.list({ limit: 1 });
+}
 
 function requestFor(messages, extra = {}) {
   return {

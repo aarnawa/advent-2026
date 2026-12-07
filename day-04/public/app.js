@@ -504,6 +504,73 @@ async function stream(threadId, text) {
   }
 }
 
+// ---------- settings ----------
+const settingsUi = {
+  dialog: document.getElementById("settings"),
+  form: document.getElementById("settings-form"),
+  input: document.getElementById("api-key"),
+  status: document.getElementById("key-status"),
+  save: document.getElementById("save-key"),
+  remove: document.getElementById("remove-key"),
+  dot: document.getElementById("key-dot"),
+  label: document.getElementById("key-label"),
+  current: null,
+};
+
+function describeKey(s) {
+  if (s.mock) return "Mock mode: replies are fake, so no key is used.";
+  if (s.source === "app") return `Using the key saved here (${s.hint}).`;
+  if (s.source === "env") return `Using ANTHROPIC_API_KEY from the environment (${s.hint}). A key saved here takes over from it.`;
+  return "No key yet. Paste one to start chatting.";
+}
+
+function showSettings(s, message, tone = "") {
+  settingsUi.current = s;
+  const has = s.mock || s.source !== "none";
+  settingsUi.dot.className = `key-dot ${has ? "ok" : "missing"}`;
+  settingsUi.label.textContent = has ? "Settings" : "Add API key";
+  settingsUi.remove.disabled = s.source !== "app";
+  settingsUi.status.className = `key-status ${tone}`;
+  settingsUi.status.textContent = message ?? describeKey(s);
+}
+
+function openSettings() {
+  settingsUi.input.value = "";
+  if (settingsUi.current) showSettings(settingsUi.current);
+  settingsUi.dialog.showModal();
+  settingsUi.input.focus();
+}
+
+document.getElementById("open-settings").addEventListener("click", openSettings);
+
+settingsUi.form.addEventListener("submit", async (e) => {
+  if (e.submitter?.value !== "save") return; // the close button
+  e.preventDefault();
+  settingsUi.save.disabled = true;
+  settingsUi.status.className = "key-status";
+  settingsUi.status.textContent = "Checking the key with Claude…";
+  try {
+    const s = await api("/settings", { method: "PUT", body: { apiKey: settingsUi.input.value } });
+    settingsUi.input.value = "";
+    showSettings(s, s.warning ?? `Saved. ${describeKey(s)}`, s.warning ? "" : "good");
+  } catch (err) {
+    settingsUi.status.className = "key-status bad";
+    settingsUi.status.textContent = err.message;
+  } finally {
+    settingsUi.save.disabled = false;
+  }
+});
+
+settingsUi.remove.addEventListener("click", async () => {
+  try {
+    const s = await api("/settings", { method: "DELETE" });
+    showSettings(s, `Removed. ${describeKey(s)}`);
+  } catch (err) {
+    settingsUi.status.className = "key-status bad";
+    settingsUi.status.textContent = err.message;
+  }
+});
+
 // ---------- boot ----------
 document.getElementById("new-chat").addEventListener("click", () => {
   state.mainId = null;
@@ -518,6 +585,7 @@ document.addEventListener("keydown", (e) => {
 
 (async function boot() {
   api("/config").then((c) => { document.getElementById("model").textContent = c.model; });
+  api("/settings").then((s) => showSettings(s));
   await refreshList();
   const p = new URLSearchParams(location.hash.slice(1));
   const main = p.get("main");
